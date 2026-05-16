@@ -102,6 +102,7 @@ public class ScanFeature : ScriptableRendererFeature
     static bool showMark = false;
     static Tween markTween;
 
+    static List<int> triggerIndices = new System.Collections.Generic.List<int>();//  这里声明一处 之后就不用重复new来进行调用了
 
 
 
@@ -182,8 +183,8 @@ public class ScanFeature : ScriptableRendererFeature
     static void ShootParticle(Vector3 position, Vector3 normal,Transform transform , int index = 3)
     {
         float distanceToCamera01 = Vector3.Distance(position, transform.position) / 20 + 0.5f;
-
        
+
         Queue<GameObject> pool;
         switch (index) {
             default:
@@ -266,15 +267,17 @@ public class ScanFeature : ScriptableRendererFeature
         var handle = RaycastCommand.ScheduleBatch(commands, results, 64); //一次性发射所有的粒子 分配给每个核心每条核心处理64个核心   用3500除以64就可以得出每条核心需要计算的射线总量
         handle.Complete(); //等待所有射线都发射完毕，再进行下一步
 
-        var triggerIndices = new System.Collections.Generic.List<int>();//由于在第一阶段我们只做了一次射线的准备，所以我们需要进行二次射线进行准备
+        triggerIndices.Clear(); // 复用同一个List，0 GC//由于在第一阶段我们只做了一次射线的准备，所以我们需要进行二次射线进行准备
         //在这一阶段 我们需要找到带有Trigger碰撞体的真正的路  做两条
 
         for (int i = 0; i < totalCount; i++)
         {
             var hit = results[i];
+            var collider = hit.collider;
+
             if (hit.collider == null) continue;
 
-            if (hit.collider.isTrigger)
+            if (collider.isTrigger)
             {
                 triggerIndices.Add(i);
             }
@@ -346,10 +349,6 @@ public class ScanFeature : ScriptableRendererFeature
 
 
         _marksDirty = true;
-
-
-
-
         _generateTerrainMarks.End();
 
     }
