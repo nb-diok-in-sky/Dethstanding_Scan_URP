@@ -51,6 +51,7 @@
                 struct Attributes{
                 float2 uv : TEXCOORD0;  
                 uint instanceID :SV_InstanceID;  //id是用来分辨是哪种图标
+                
             
                 };
 
@@ -59,6 +60,8 @@
                 float4 positionCS :SV_POSITION;    
                 float3 positionWS :TEXCOORD1;
                 uint instanceID : SV_InstanceID;   //哪种图标
+                float3 dirToCam : TEXCOORD2;  //dir数值传入本地进行复用
+
                 };
 
 
@@ -83,10 +86,11 @@
                 uint instanceID = input.instanceID;     
 
                 float3 posCenterWS = markBuffer[instanceID].position;   
+                    
+                output.dirToCam = GetWorldSpaceNormalizeViewDir(posCenterWS);
 
-                float3 dirToCam = GetWorldSpaceNormalizeViewDir(posCenterWS);
-                float3 xAxis = normalize(cross(float3(0,1,0),dirToCam));   
-                float3 yAxis = normalize(cross(dirToCam,xAxis));
+                float3 xAxis = normalize(cross(float3(0,1,0),output.dirToCam));   
+                float3 yAxis = normalize(cross(output.dirToCam,xAxis));
 
                 float3 posWS = posCenterWS;
                 posWS += xAxis *(uv.x *2 -1) * 0.05 *_IconSize;
@@ -143,11 +147,11 @@
 
                 half4 PassFragment (Varyings input,out float depth :SV_DEPTH) : SV_Target  //这里是片段着色器 
                 {
-                float3 dirToCam = GetWorldSpaceNormalizeViewDir(input.positionWS);
+
                 half4 color = DrawPattern(markBuffer[input.instanceID].type , input.uv);//给予不同的图标不同的颜色
                 color.a *= colorAlpha;
 
-                half4 posNDC4Depth = TransformWorldToHClip(input.positionWS +dirToCam *_IconSize * 0.1);
+                half4 posNDC4Depth = TransformWorldToHClip(input.positionWS +input.dirToCam *_IconSize * 0.1);
                 //这一段是减少所有标记的深度，使得所有标记的深度比地面小那么一点点 以确保他们完全绘制在地面前面 
                 depth = posNDC4Depth.z/posNDC4Depth.w; //这个深度值会被out出去 会被拿给sv：target
 

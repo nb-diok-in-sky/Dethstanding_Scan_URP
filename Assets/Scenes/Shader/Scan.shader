@@ -3,6 +3,8 @@ Shader "Unlit/Scan"
     Properties
     {
         _MainTex ("Texture", 2D) = "white" {}
+
+
     }
     SubShader
     {
@@ -99,41 +101,33 @@ Shader "Unlit/Scan"
             float3 posWS = TransformViewToWorld(PosVS);  //把裁剪空间坐标变成世界坐标
             return posWS;
             }
-            half calculateVerticalOutline(float2 uvs[9]){
-            half color = 0 ;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[0]).x, _ZBufferParams) * -1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[1]).x, _ZBufferParams) * -2;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[2]).x, _ZBufferParams) * -1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[6]).x, _ZBufferParams) * 1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[7]).x, _ZBufferParams) * 2;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[8]).x, _ZBufferParams) * 1;
+          
 
-            return color;
-               //这个是截取的一个横着的节点
-               //-1 -2 -1
-               //0 0 0 
-               //1 2 1
+            half2 calculateOutline(float2 uvs[9])
+            {
+                //采样8个邻域点的深度（跳过中心点4）
+                half d0 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[0]).x, _ZBufferParams);
+                half d1 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[1]).x, _ZBufferParams);
+                half d2 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[2]).x, _ZBufferParams);
+                half d3 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[3]).x, _ZBufferParams);
+                half d5 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[5]).x, _ZBufferParams);
+                half d6 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[6]).x, _ZBufferParams);
+                half d7 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[7]).x, _ZBufferParams);
+                half d8 = Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[8]).x, _ZBufferParams);
 
+                //Sobel 卷积：复用采样结果，8次采样完成水平+垂直两个方向
+                // 垂直核:  -1 -2 -1       水平核:  -1  0  1
+                //           0  0  0                -2  0  2
+                //           1  2  1                -1  0  1
+                half outlineV = -d0 - 2*d1 - d2 + d6 + 2*d7 + d8;
+                half outlineH = -d0 - 2*d3 - d6 + d2 + 2*d5 + d8;
+
+                return half2(outlineV, outlineH);
             }
+         
 
 
-            half calculateHorizontalOutline(float2 uvs[9]){
-            half color = 0 ;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[0]).x, _ZBufferParams) * -1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[3]).x, _ZBufferParams) * -2;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[6]).x, _ZBufferParams) * -1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[2]).x, _ZBufferParams) * 1;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[5]).x, _ZBufferParams) * 2;
-            color += Linear01Depth(SAMPLE_TEXTURE2D(_BlitTexture, sampler_PointClamp, uvs[8]).x, _ZBufferParams) * 1;
-
-            //这里截取的是竖着的节点
-            //-1 0 1
-            //-2 0 2
-            //-1 0 1   
-            
-            //-1 -2 -1 和 1 2 1 是前人验证出来的比较好用的一组数据 并不是什么特别的 换成别的组合也可以算 但是可能会效果不好，出现一些噪点
-            return color;
-            }
+          
 
              
              
@@ -173,15 +167,16 @@ Shader "Unlit/Scan"
                float4 scanLineColor = float4(scanColor*scanLine,scanLine);  //这个以scanLine做渐变值是想要每个点做不同的变化 生成的时候每个点会有不同的scanline值 他们对应着不同的透明度
                
 
-               half outlineV = calculateVerticalOutline(i.uvs);
-               half outlineH = calculateHorizontalOutline(i.uvs);
-               half outline = sqrt(outlineV *outlineV +outlineH*outlineH);//上面这三个是外部描边 就是sobel的轮廓线效果
-               //这里用sqrt的原因是寻常用加法算一算也就罢了，差别不大 一旦涉及到不同的斜度 加法的数值就会非常不精确  这个方法可以类比二维坐标系求线段长 获取的结果比较精准
 
+
+
+               half2 sobel = calculateOutline(i.uvs);
+               half outline = dot(sobel,sobel);
                float depthMask = saturate(1-distanceToCenter *0.01); //最终的结果应该是一个白色的圆圈被黑色包裹，距离扫描中心越远，值越小越趋近于0 这个是拿着那个距离场做了一个缩小的范围 拿去之后遮罩
-              depthMask *= depthMask; //进一步缩减范围 让小的更小 做一个power 由线性减淡变成快速淡出 近处强描边
-              half outLineDistanceMask = smoothstep(outlineStarDistance - 10,outlineStarDistance,distanceToCenter);//控制描边从哪里开始出现  控制描边的范围及给予一个比较平滑的过渡 等到通过了outlineStarDistance就会展现出完整的姿态
-              outline *= 1000*depthMask;
+                 half outLineDistanceMask = smoothstep(outlineStarDistance - 10,outlineStarDistance,distanceToCenter);//控制描边从哪里开始出现  控制描边的范围及给予一个比较平滑的过渡 等到通过了outlineStarDistance就会展现出完整的姿态
+          
+                depthMask  *=  depthMask;
+               outline *= 1000000*depthMask *depthMask;  //使用depthMask进一步缩减范围 让小的更小 做一个power 由线性减淡变成快速淡出 近处强描边
                outline = step(1,outline)*outlineBrightness *scanHeadLine1 *outLineDistanceMask;//硬描边， 直接把描边强硬的描绘出来 不符合就不做打算，直接不要
                float4 outlineColor = float4(scanColor *outline,outline);//这个是正常给颜色
 

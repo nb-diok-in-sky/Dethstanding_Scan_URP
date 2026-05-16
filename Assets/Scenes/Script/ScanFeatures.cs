@@ -1,11 +1,12 @@
+using System;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using DG.Tweening;
-using System;
+using Unity.Collections;
 using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.Serialization;
 using Random = UnityEngine.Random;
 
 
@@ -15,29 +16,33 @@ public class ScanFeature : ScriptableRendererFeature
     //首先是要使参数可以进行便利的调节，所以需要一个统一管理的地方
     //于是我们创建setting类 用来在外部可以进行调整参数 类似于propertyes
     [System.Serializable]
+
     public class Settings
     {
         //用来调整渲染队列位于透明物体之后 也就是后处理阶段
         public RenderPassEvent renderEvent = RenderPassEvent.BeforeRenderingTransparents;
 
         public Material scanMaterial;//声明材质球变量名
-
+        [Header("基本参数")]
         //下面是基本参数
-        public Color scanColorHead = Color.blue;
-        public Color scanColor = Color.blue;
-        public float outlineWidth = 0.1f;
-        public float scanLineWidth = 1f;
-        public float scanLineInterval = 1f;
-        public float headScanLineWidth = 1f;
+        [ColorUsage(true,true)]public Color scanColorHead = Color.blue;
+        [ColorUsage(true,true)]public Color scanColor = Color.blue;
+        [Header("线条的宽度和间距")]
+        [Range(0f,0.5f)]public float outlineWidth = 0.1f;
+        [Range(0f,2f)]public float scanLineWidth = 1f;
 
+        [Range(0f, 2f)] public float headScanLineWidth = 1f;
+        [Range(0f,2f)]public float scanLineInterval = 1f;
 
+        [Header("线条软硬程度")]
         //然后是比较动态的参数
-        public float scanLineBrightness = 1f;
-        public float scanRange = 1f;
-        public float outlineBrightness = 1f;
-        public float headScanLineDistance = 8f;
+        [Range(0f, 2f)] public float scanLineBrightness = 1f;
+        [Range(0f, 2f)] public float outlineBrightness = 1f;
+        [Header("扫描范围")]
+        [Range(0f, 2f)] public float scanRange = 1f;
+        [Range(0f, 15f)] public float headScanLineDistance = 8f;
+        [Range(10f, 30f)] public float outlineStarDistance = 30f;
         public Vector3 scanCenterWS = new Vector3(123.05f, 36.3f, 147.86f);
-        public float outlineStarDistance = 30f;
 
 
         //下面是四个标志
@@ -52,6 +57,16 @@ public class ScanFeature : ScriptableRendererFeature
     public Settings settings = new Settings();
 
     static ScanFeature _instance;
+
+    static bool _marksDirty = false; //这个标记是用于优化上传数据的   标记这一次的脏数据
+
+    //下面是对象池的放置
+    static Queue<GameObject> _pool1 = new Queue<GameObject>();
+    static Queue<GameObject> _pool2 = new Queue<GameObject>();
+    static Queue<GameObject> _pool3 = new Queue<GameObject>();
+    const int POOL_SIZE = 100;//池子的粒子总数
+
+
 
 
     //新建一个CustomRenderPass 
@@ -92,11 +107,11 @@ public class ScanFeature : ScriptableRendererFeature
 
     public static void ExecuteScan(Transform player)
     {   //  执行扫描的方法
-        StartScan(player).Forget();
+        StartScan(player);
 
     }
 
-    static async UniTaskVoid StartScan(Transform player)
+    static void StartScan(Transform player)
     {
         if (!canScan)
         {
@@ -146,7 +161,7 @@ public class ScanFeature : ScriptableRendererFeature
         };
 
         //生成地形标记
-        await GenerateTerrainMarks(player);
+        GenerateTerrainMarks(player);
     }
 
     static ProfilerMarker _generateTerrainMarks = new ProfilerMarker("GenerateTerrainMarks");
@@ -161,123 +176,181 @@ public class ScanFeature : ScriptableRendererFeature
     const int horizentalCount = 70;//标记的最多横向的列数
     const int verticalCount = 50;//标记的最多的向前的方向的列数
     const float gridStep = 0.5f;//两个点之间的距离
+    
 
-    static void ShootParticle(Vector3 position, Vector3 normal, int index = 3)
+
+    static void ShootParticle(Vector3 position, Vector3 normal,Transform transform , int index = 3)
     {
-        float distanceToCamera01 = Vector3.Distance(position, Camera.main.transform.position) / 20 + 0.5f;
+        float distanceToCamera01 = Vector3.Distance(position, transform.position) / 20 + 0.5f;
 
-        GameObject instance;
-        switch (index)
-        {
-            case 3:
-                instance = Instantiate(_instance.settings.markParticle3);
-                break;
-            case 2:
-
-                instance = Instantiate(_instance.settings.markParticle2);
-
-                break;
-
+       
+        Queue<GameObject> pool;
+        switch (index) {
             default:
-
-
-
-                instance = Instantiate(_instance.settings.markParticle1);
-
+                pool = _pool1;
+        break;
+            case 2:
+                pool = _pool2;
+        break;
+            case 3: 
+                pool = _pool3;
                 break;
-
+        
         }
+        if (pool.Count == 0) return;
+        GameObject instance = pool.Dequeue();
+        instance.SetActive(true);
+        var ps = instance.GetComponentInChildren<ParticleSystem>(true);
+        ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        ps.Play(true);
 
         instance.transform.position = position;
-        instance.transform.localScale = Random.Range(0.5f, 1.5f) * Vector3.one * distanceToCamera01;
-        instance.transform.GetChild(0).localScale = Random.Range(2f, 5f) * Vector3.one * distanceToCamera01;
-
+        instance.transform.localScale = Vector3.one * Random.Range(0.5f,1.5f) *distanceToCamera01;//这里设置主体的缩放的大小
+        instance.transform.GetChild(0).localScale =Vector3.one* Random.Range(2f,5f) * distanceToCamera01;// 这里设置子对象的缩放大小
+        ReturnPool(instance,pool).Forget();//执行此程序的时候自动进行下一个 不用等待执行完毕  在下一步执行的过程中会自动 里面设置了等待的
+        //等待里面预定好了的时间自动结束后就自动进行执行里面的方法  同时执行这个方法的后面的方法
     }
 
-    static async UniTask GenerateTerrainMarks(Transform player)
+
+    //这里是创建回收池子物体的机制
+    static async UniTaskVoid ReturnPool(GameObject go, Queue<GameObject> pool)
     {
+        await UniTask.Delay(3000);
+        var ps = go.GetComponentInChildren<ParticleSystem>(true);
+        if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        go.SetActive(false);
+        pool.Enqueue(go);
+    }
+
+
+
+
+    static void  GenerateTerrainMarks(Transform player)
+    {_generateTerrainMarks.Begin();
 
         //每次扫描之前先清空数组
         Array.Clear(_marks, 0, _marks.Length);
         var forward = player.forward;
         var right = player.right;
-
-
+        Transform transform = Camera.main.transform;
+        int LayerRoad = LayerMask.GetMask("Scan", "Road");
+        int LayerScan = LayerMask.GetMask("Scan");
 
         //将撒点的初始位置顶在角色头顶的左后方
-        Vector3 position = player.position - forward * 2 + Vector3.up * 100;
-        var rayCastPos = position - right * horizentalCount / 2 * gridStep - forward * (3 * gridStep);
+        Vector3 position = player.position + Vector3.up * 100 - forward * 2;//这个是将position 调整到后方 
+        int totalCount = horizentalCount * verticalCount; //这是3500现在
 
-        //横向纵向写入两个循环 不断地检测碰撞和写入数组
+        var commands = new NativeArray<RaycastCommand>(totalCount,Allocator.TempJob);
+        var results = new NativeArray<RaycastHit>(totalCount,Allocator.TempJob);
 
         for (int i = 0; i < verticalCount; i++)
         {
-            _generateTerrainMarks.Begin();
+           
+
             for (int j = 0; j < horizentalCount; j++)
             {
-                Physics.Raycast(rayCastPos, Vector3.down, out RaycastHit hit, 300, LayerMask.GetMask("Scan", "Road"));
-                if (hit.collider is null)
-                {
-                    rayCastPos += right * gridStep;
-                    continue;
-                }
-
-                var normal = hit.normal;
-
-                if (hit.collider.isTrigger)
-                {
-                    Physics.Raycast(rayCastPos, Vector3.down, out hit, 300, LayerMask.GetMask("Scan"));
-                    _marks[i * horizentalCount + j].markCategory = 0;
-                    _marks[i * horizentalCount + j].markPosition = hit.point;
-                }
-                else if (normal.y < 0.75f)
-                {
-                    _marks[i * horizentalCount + j].markCategory = 3;
-                    // 红叉只有33%的概率出现
-                    if (Random.Range(0f, 1f) < 0.3f)
-                    {
-                        _marks[i * horizentalCount + j].markPosition = hit.point;
-                        ShootParticle(hit.point, normal, 3);
-                    }
-                }
-                else if (normal.y < 0.85f)
-                {
-                    _marks[i * horizentalCount + j].markCategory = 2;
-                    _marks[i * horizentalCount + j].markPosition = hit.point;
-                    if (Random.Range(0f, 1f) < 0.0003)
-                    {
-                        ShootParticle(hit.point, normal, 2);  //这里存疑 原文写的是1
-                    }
-                }
-                else
-                {
-                    _marks[i * horizentalCount + j].markCategory = 1;
-                    _marks[i * horizentalCount + j].markPosition = hit.point;
-                    if (Random.Range(0f, 1f) < 0.0002)
-                    {
-                        ShootParticle(hit.point, normal, 1);
-
-                    }
-
-                }
+                //以当前玩家中心点为中点，向四周扩散来采样
+                float OffsetVertical = (i - verticalCount/2f) *gridStep;// 面朝方向会移动的点的数量
+                float OffsetHorizental = (j - horizentalCount / 2f) *gridStep; //侧面会移动的点的数量 
+                Vector3 rayCastPos = position +forward * OffsetVertical + right * OffsetHorizental;
 
 
-                rayCastPos += right * gridStep;
+                int idx = i * horizentalCount + j; //由于i相对j在嵌套循环内部增长的次数会更少  所以可以通过i*列数 并且增加偏移来得到所有的点。
+                                                 //这里代表的是 他选取的第n个点  比如说如果一行70个 那么他的第二行 第一列 就是第71个顶点 究其原因是因为mark数组以及  GPU comeBuffer只能接受一维数组 所以要把二位的坐标转换成一维shu
+
+                commands[idx] = new RaycastCommand( rayCastPos, Vector3.down,new QueryParameters(LayerRoad, false, QueryTriggerInteraction.Collide),300);
+                    //安排射线点   
             }
-            _generateTerrainMarks.End();
-
-            rayCastPos -= right * horizentalCount * gridStep;
-            rayCastPos += forward * gridStep;
-
-
-            await UniTask.Yield();
-
-
-
-
-
         }
 
+        var handle = RaycastCommand.ScheduleBatch(commands, results, 64); //一次性发射所有的粒子 分配给每个核心每条核心处理64个核心   用3500除以64就可以得出每条核心需要计算的射线总量
+        handle.Complete(); //等待所有射线都发射完毕，再进行下一步
+
+        var triggerIndices = new System.Collections.Generic.List<int>();//由于在第一阶段我们只做了一次射线的准备，所以我们需要进行二次射线进行准备
+        //在这一阶段 我们需要找到带有Trigger碰撞体的真正的路  做两条
+
+        for (int i = 0; i < totalCount; i++)
+        {
+            var hit = results[i];
+            if (hit.collider == null) continue;
+
+            if (hit.collider.isTrigger)
+            {
+                triggerIndices.Add(i);
+            }
+            else if (hit.normal.y < 0.75f)
+            {
+                _marks[i].markCategory = 3;
+
+                if (Random.Range(0f, 1f) < 0.3f)
+                {
+                    _marks[i].markPosition = hit.point;
+                    ShootParticle(hit.point, hit.normal, transform, 3);
+                }
+            }
+            else if (hit.normal.y < 0.85f)
+            {
+                _marks[i].markCategory = 2;
+
+                if (Random.Range(0f, 1f) < 0.0003f)
+                {
+                    ShootParticle(hit.point, hit.normal, transform, 2);
+
+                }
+            }
+            else
+            {
+                _marks[i].markCategory = 1;
+                if (Random.Range(0f, 1f) < 0.0002)
+                {
+                    ShootParticle(hit.point, hit.normal, transform, 1);
+                }
+
+
+            }
+        }
+
+            if (triggerIndices.Count > 0 ) {
+
+                var commands2 = new NativeArray<RaycastCommand>(triggerIndices.Count,Allocator.TempJob);
+                var results2 = new NativeArray<RaycastHit>(triggerIndices.Count, Allocator.TempJob);
+
+                for (int i = 0; i< triggerIndices.Count;i++)
+                {
+                   
+                    commands2[i] = new RaycastCommand(commands[triggerIndices[i]].from,Vector3.down,new QueryParameters(LayerScan,false,QueryTriggerInteraction.Ignore),300);
+                }
+
+                var handle2 = RaycastCommand.ScheduleBatch(commands2, results2, 32);
+                handle2.Complete();
+
+                for (int i = 0; i < triggerIndices.Count; i++) { 
+                int idx = triggerIndices[i];
+                    _marks[idx].markCategory = 0;
+                    _marks[idx].markPosition = results2[i].point;
+
+
+                
+                }
+
+                commands2.Dispose();
+                results2.Dispose();
+
+
+
+            }
+
+            commands.Dispose();
+            results.Dispose();
+
+
+
+        _marksDirty = true;
+
+
+
+
+        _generateTerrainMarks.End();
 
     }
 
@@ -290,6 +363,8 @@ public class ScanFeature : ScriptableRendererFeature
         RTHandle _cameraColor;  //RT的意思是RenderTexture   而Handle是句柄 RTHandle就是一个可以被渲染的纹理的引用 而非纹理本身   URP会自动重新分配纹理大小 所以不用RenderTexrure
         RTHandle _cameraDepth;
         RTHandle _tempTex;
+        MaterialPropertyBlock _matProp;
+        
 
         //纹理描述器
 
@@ -311,6 +386,9 @@ public class ScanFeature : ScriptableRendererFeature
             _graphicsBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, GraphicsBuffer.IndirectDrawIndexedArgs.size);
             _commandData = new GraphicsBuffer.IndirectDrawIndexedArgs[1];
             _computeBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, horizentalCount * verticalCount, sizeof(float) * 4);
+            _matProp = new MaterialPropertyBlock();//这里是创建了一个材质属性的数据包 里面即将存储一大批不同的数据  构造函数
+                
+
 
 
             mesh = new Mesh   //mesh类就是一堆顶点组成的网格形状
@@ -374,9 +452,10 @@ public class ScanFeature : ScriptableRendererFeature
         }
 
 
+
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
-
+                
             if (renderingData.cameraData.camera.cameraType != CameraType.Game) return;
             if (settings.scanMaterial == null) return;
 
@@ -396,15 +475,22 @@ public class ScanFeature : ScriptableRendererFeature
                 {
                     cmd.SetRenderTarget(_cameraColor, _cameraDepth);//给cmd写入一个这样的指令：
                     //给cmd添加指令： 颜色数据就传入_cameraColor,深度数据就传入_CameraDepth
+                    
+                    _matProp.Clear();
+                    if (_marksDirty)
+                    {
+                        _computeBuffer.SetData(_marks);//将需要存进刚刚的数据包里面的数据拷贝，把他们从CPU内存拷贝到GPU显存
+                                                       //这些数据包含的是  每个标志的具体位置 和 他们标志的类型
+                        _marksDirty = false;
 
-                    var matProp = new MaterialPropertyBlock();//这里是创建了一个材质属性的数据包 里面即将存储一大批不同的数据
-                    _computeBuffer.SetData(_marks);//将需要存进刚刚的数据包里面的数据拷贝，把他们从CPU内存拷贝到GPU显存
-                    //这些数据包含的是  每个标志的具体位置 和 他们标志的类型
-                    matProp.SetBuffer("markBuffer", _computeBuffer);//将_computerBuffer里面的数据输入到DrawMark.shader这个shader里面的一个叫markBuffer的变量里面  
+                    }
+
+                    _matProp.SetBuffer("markBuffer", _computeBuffer);//将_computerBuffer里面的数据输入到DrawMark.shader这个shader里面的一个叫markBuffer的变量里面  
+                  
                     _commandData[0].indexCountPerInstance = 6;
                     _commandData[0].instanceCount = horizentalCount * verticalCount;
                     _graphicsBuffer.SetData(_commandData);  //告诉图像缓冲区 每次渲染一个单位需要使用6个顶点 而总共需要渲染3500个这样的单位
-                    cmd.DrawMeshInstancedIndirect(mesh, 0, settings.markMaterial, 0, _graphicsBuffer, 0, matProp);
+                    cmd.DrawMeshInstancedIndirect(mesh, 0, settings.markMaterial, 0, _graphicsBuffer, 0, _matProp);
                 }
             }
             context.ExecuteCommandBuffer(cmd);
@@ -443,7 +529,32 @@ public class ScanFeature : ScriptableRendererFeature
         //create函数里面应该放置的是一些需要声明的Pass实例  这里放置的是自己手搓的一个渲染Pass
         //
         //以及只需要制作一次的准备活动 比如说做一个数组
+
+
+
+        FillPool(_pool1, _instance.settings.markParticle1, POOL_SIZE);
+        FillPool(_pool2, _instance.settings.markParticle2, POOL_SIZE);//在这里初始就创建好对象池
+        FillPool(_pool3, _instance.settings.markParticle3, POOL_SIZE);
+
     }
+
+
+
+    static void FillPool(Queue<GameObject> pool,GameObject prefab,int cout) {//fillpool方法的添加 里面要求输入对象池 需要填进去的物体  池子里面能放多少东西
+  //解释一下这些传入的参数  传入参数 Pool 这是要填入东西的目标池子
+  //                        prefab  是要存入对象池的物体的类型 这里填写的是预制体
+                        //cout 里面填写对象池的数量 总共对象池里面可以有几个物体  这在接下来会把他的放进来
+        for (int i = 0; i<cout; i++) {
+
+            var go = Instantiate(prefab);   //Instantiate 是unity内置 复制方法  将prefab 的数据完全塞入go里面  这样prefab的数据就直接给到go了
+            go.SetActive(false);//默认设置不可见  
+            pool.Enqueue(go);   //将go粒子存储进对象池内
+        }
+
+    }
+
+
+
 
     public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
     {

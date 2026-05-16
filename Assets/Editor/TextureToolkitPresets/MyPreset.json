@@ -1,0 +1,75 @@
+{
+    "presetName": "MyPreset",
+    "suffixRules": [
+        {
+            "suffix": "Base_Color",
+            "type": 0
+        },
+        {
+            "suffix": "Normal",
+            "type": 1
+        },
+        {
+            "suffix": "a",
+            "type": 0
+        },
+        {
+            "suffix": "g",
+            "type": 8
+        },
+        {
+            "suffix": "n",
+            "type": 1
+        },
+        {
+            "suffix": "ao",
+            "type": 3
+        },
+        {
+            "suffix": "m",
+            "type": 2
+        },
+        {
+            "suffix": "h",
+            "type": 4
+        },
+        {
+            "suffix": "",
+            "type": 0
+        }
+    ],
+    "outputNames": [
+        {
+            "type": 0,
+            "outputSuffix": "BaseColor"
+        },
+        {
+            "type": 1,
+            "outputSuffix": "Normal"
+        },
+        {
+            "type": 2,
+            "outputSuffix": "Metallic"
+        },
+        {
+            "type": 3,
+            "outputSuffix": "AO"
+        },
+        {
+            "type": 4,
+            "outputSuffix": "Height"
+        },
+        {
+            "type": 5,
+            "outputSuffix": "Emission"
+        },
+        {
+            "type": 6,
+            "outputSuffix": "Roughness"
+        },
+        {
+            "type": 7,
+            "outputSuffix": "Transparency"
+        }
+    ]
+}
