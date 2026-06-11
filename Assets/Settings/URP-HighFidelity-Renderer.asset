@@ -119,17 +119,26 @@ MonoBehaviour:
   settings:
     renderEvent: 450
     scanMaterial: {fileID: 2100000, guid: fdde30810c6f8fe40b42aa082ab60c6e, type: 2}
-    scanColorHead: {r: 0, g: 0.12608695, b: 1, a: 1}
-    scanColor: {r: 0.1843137, g: 0.48342866, b: 0.8235294, a: 1}
-    outlineWidth: 2.48
-    scanLineWidth: 1
-    headScanLineWidth: 1
-    scanLineInterval: 1
-    scanLineBrightness: 2.5
+    scanColorHead: {r: 0.066666685, g: 0.36234674, b: 0.9137255, a: 1}
+    scanColor: {r: 0.2391716, g: 0.4751434, b: 0.8742138, a: 1}
+    headScanLineDistance: 3.7
+    headScanLineWidth: 1.98
+    runRate: 2.63
+    scanLineInterval: 2.24
+    scanLineWidth: 1.61
+    scanLineBrightness: 2.85
+    scanRange: 35.6
+    outlineWidth: 1.66
     outlineBrightness: 1.32
-    scanRange: 5
-    headScanLineDistance: 13.2
-    outlineStarDistance: 30
+    outlineStarDistance: 40
+    _NoiseEdge: {fileID: 2800000, guid: f2d99fbcdf489454fb79719630ee9dab, type: 3}
+    noiseStrength: 17.3
+    noiseSize: 0.5
+    blackBandIntensity: 0.713
+    depthMaskDecay: 0.0244
+    outlineTransitionWidth: 25.1
+    centerFadeoutStart: 3
+    centerFadeoutEnd: 6
     scanCenterWS: {x: 123.05, y: 36.3, z: 147.86}
     markMaterial: {fileID: 2100000, guid: ad44b1e15b2e5fb4f9045248faccd207, type: 2}
     markParticle1: {fileID: 3646952062329493262, guid: 05852cd6a2a9a644b8e244b988e7d23d,

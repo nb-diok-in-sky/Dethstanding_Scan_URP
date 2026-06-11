@@ -4,6 +4,7 @@
         {   //这一整个脚本就是用来进行一个 判定扫描过后应该是什么图标的东西
              //一切围绕这个来展开
             _IconSize("Icon Size", Float) = 1   //这里是扫描后得到东西的大小
+            _colorAlpha("colorAlpha" , Float) = 1 
             [HDR] _SafeColor("Safe Color",Color) = (1,1,1,1)
             [HDR] _WarningColor("Warning Color" ,Color) = (1,1,0,1)
             [HDR] _DangerColor("Danger Color",Color) = (1,0,0,1)
@@ -23,7 +24,7 @@
 
                ZWrite Off
                ZTest LEqual
-               Cull Back
+               Cull Back 
                Blend SrcAlpha OneMinusSrcAlpha
 
                HLSLPROGRAM

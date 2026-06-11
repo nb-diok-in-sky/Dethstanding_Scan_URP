@@ -34,8 +34,8 @@ Shader "Unlit/Scan"
             #pragma vertex vert
             #pragma fragment frag
 
-            #define centerFadeoutDistance1 1
-            #define centerFadeoutDistance2 6 //这两个控制中心渐变的范围
+           float centerFadeoutStart; //中心渐变起始距离（小于此距离无蓝色）
+           float centerFadeoutEnd; //中心渐变结束距离（大于此距离蓝色完全显现）
             
            float3 scanColorHead; //头部扫描颜色
            float3 scanColor;//第二个扫描的颜色
@@ -55,9 +55,14 @@ Shader "Unlit/Scan"
            float headScanLineBrightness; //第一条扫描线的软硬值
 
           
-            sampler2D _Pic; //普通的一个texture2D的纹理
+           float blackBandIntensity; //黑色过渡带的浓度
+           float depthMaskDecay; //深度遮罩衰减速率，控制描边在多远处消失
+           float outlineTransitionWidth; //描边出现的过渡宽度
 
-
+           sampler2D _Pic; //普通的一个texture2D的纹理
+           sampler2D _NoiseEdge;//声明noise纹理 用来扰动扫描中线段的边缘纹理
+           float noiseSize;//扫描效果的采样尺寸
+           float noiseStrength; //扫描效果的强度
 
             struct v2f
             {
@@ -147,7 +152,7 @@ Shader "Unlit/Scan"
 
                float scanHeadLine3 = smoothstep(headScanLineDistance - headScanLineWidth *distanceToCenter*0.3 ,headScanLineDistance,distanceToCenter);
                float scanHeadLineBlack = scanHeadLine1 * scanHeadLine3 * scanHeadLine3 *scanHeadLine3 *headScanLineBrightness;
-               float4 scanHeadLineColorBlack = float4(0,0,0,scanHeadLineBlack/2);//Line2和Line2的区别在于他们的值不腰痛 一个是0.3 一个是0.2 这意味着3的范围会更大一些
+               float4 scanHeadLineColorBlack = float4(0,0,0,scanHeadLineBlack * blackBandIntensity);//Line2和Line2的区别在于他们的值不腰痛 一个是0.3 一个是0.2 这意味着3的范围会更大一些
                //最终呈现的效果是正常的蓝光line1 和line2 的后面 也就是靠近视角的这一面 会多一点点黑色的 用来进行一个蓝光和正常场景的过渡 显得不那么生硬
 
                 
@@ -156,24 +161,28 @@ Shader "Unlit/Scan"
                float scanLineRange = scanHeadLine1 * scanLineRange2 *scanLineRange2; 
 
                //这里是中心渐变 没啥好说的 只要控制好min和max值在distanceToCenter的范围内就行
-               float centerFadeout = smoothstep(3,6,distanceToCenter);
+               float centerFadeout = smoothstep(centerFadeoutStart,centerFadeoutEnd,distanceToCenter);
+                  
 
+               //接下来加入平行线扰动的部分
+               float noiseColor = tex2D( _NoiseEdge , posWS.xz * noiseSize ).r; //存储噪声的纹理贴图
+               noiseColor = noiseColor *2-1 ; //将noise映射到-1 - 1 
+               float disturbDistanceToCenter = distanceToCenter + noiseColor *noiseStrength; // 这个是给wave同心圆进行边缘扰动 
                //下面是平行扫描线的部分
-               float wave = frac(distanceToCenter/scanLineInterval);
-               float scanLine1 = smoothstep(0.5 - scanLineWidth * distanceToCenter *0.003,0.5,wave);
-               float scanLine2 = smoothstep(0.5 +scanLineWidth *distanceToCenter *0.003,0.5,wave);//这里是生成一个圆值和scanLineWidth有关的圆 之后把他位移到0.5，0.5的uv点上，
-               float scanLine = scanLine1 *scanLine2; //靠着和之前的line12的原理一正一负形成一个环
+        
+               float wave = frac(distanceToCenter/scanLineInterval);//这个是同心圆的算法
+               float scanLine1 = smoothstep(0.5 - scanLineWidth * disturbDistanceToCenter *0.003,0.5,wave);
+               float scanLine2 = smoothstep(0.5 +scanLineWidth *disturbDistanceToCenter *0.003,0.5,wave);//这里是生成一个圆值和scanLineWidth有关的圆 之后把他位移到0.5，0.5的uv点上，
+           
+              float scanLine = scanLine1 *scanLine2; //靠着和之前的line12的原理一正一负形成一个环
                scanLine *= scanLineRange * scanLineBrightness * centerFadeout;//这两个是写了两个渐变值
                float4 scanLineColor = float4(scanColor*scanLine,scanLine);  //这个以scanLine做渐变值是想要每个点做不同的变化 生成的时候每个点会有不同的scanline值 他们对应着不同的透明度
                
-
-
-
-
+                
                half2 sobel = calculateOutline(i.uvs);
                half outline = dot(sobel,sobel);
-               float depthMask = saturate(1-distanceToCenter *0.01); //最终的结果应该是一个白色的圆圈被黑色包裹，距离扫描中心越远，值越小越趋近于0 这个是拿着那个距离场做了一个缩小的范围 拿去之后遮罩
-                 half outLineDistanceMask = smoothstep(outlineStarDistance - 10,outlineStarDistance,distanceToCenter);//控制描边从哪里开始出现  控制描边的范围及给予一个比较平滑的过渡 等到通过了outlineStarDistance就会展现出完整的姿态
+               float depthMask = saturate(1-distanceToCenter * depthMaskDecay); //最终的结果应该是一个白色的圆圈被黑色包裹，距离扫描中心越远，值越小越趋近于0 这个是拿着那个距离场做了一个缩小的范围 拿去之后遮罩
+                 half outLineDistanceMask = smoothstep(outlineStarDistance - outlineTransitionWidth,outlineStarDistance,distanceToCenter);//控制描边从哪里开始出现  控制描边的范围及给予一个比较平滑的过渡 等到通过了outlineStarDistance就会展现出完整的姿态
           
                 depthMask  *=  depthMask;
                outline *= 1000000*depthMask *depthMask;  //使用depthMask进一步缩减范围 让小的更小 做一个power 由线性减淡变成快速淡出 近处强描边

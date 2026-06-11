@@ -5,6 +5,7 @@ using DG.Tweening;
 using Unity.Collections;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Random = UnityEngine.Random;
@@ -23,34 +24,51 @@ public class ScanFeature : ScriptableRendererFeature
         public RenderPassEvent renderEvent = RenderPassEvent.BeforeRenderingTransparents;
 
         public Material scanMaterial;//声明材质球变量名
-        [Header("基本参数")]
-        //下面是基本参数
-        [ColorUsage(true,true)]public Color scanColorHead = Color.blue;
-        [ColorUsage(true,true)]public Color scanColor = Color.blue;
-        [Header("线条的宽度和间距")]
-        [Range(0f,0.5f)]public float outlineWidth = 0.1f;
-        [Range(0f,2f)]public float scanLineWidth = 1f;
 
-        [Range(0f, 2f)] public float headScanLineWidth = 1f;
-        [Range(0f,2f)]public float scanLineInterval = 1f;
+        [Header("一、颜色")]
+        [ColorUsage(true, true)] public Color scanColorHead = Color.blue;
+        [ColorUsage(true, true)] public Color scanColor = Color.blue;
 
-        [Header("线条软硬程度")]
+        [Header("二、头部扫描线")]
+        [Range(0f, 30f)] public float headScanLineDistance = 8f;
+        [Range(0f, 5.0f)] public float headScanLineWidth = 1f;
+        [Range(0.1f, 5.0f)]public float runRate = 3.5f;
+
+        [Header("三、同心圆扫描线")]
+        [Range(0f,5.0f)]public float scanLineInterval = 1f;
+        [Range(0f,3.0f)]public float scanLineWidth = 1f;
         //然后是比较动态的参数
-        [Range(0f, 2f)] public float scanLineBrightness = 1f;
-        [Range(0f, 2f)] public float outlineBrightness = 1f;
-        [Header("扫描范围")]
-        [Range(0f, 2f)] public float scanRange = 1f;
-        [Range(0f, 15f)] public float headScanLineDistance = 8f;
-        [Range(10f, 30f)] public float outlineStarDistance = 30f;
+        [Range(0f, 3.0f)] public float scanLineBrightness = 1f;
+        [Range(0f, 50.0f)] public float scanRange = 1f;
+
+        [Header("四、描边")]
+        [Range(0f,2.0f)]public float outlineWidth = 0.1f;
+        [Range(0f, 3.0f)] public float outlineBrightness = 1f;
+        [Range(5.0f, 40.0f)] public float outlineStarDistance = 30f;
+
+        [Header("五、噪声扰动")]
+        public Texture2D _NoiseEdge;//这个用来存入noise纹理用来扰动扫描中线段的边缘纹理
+        [Range(0.0f, 40.0f)] public float noiseStrength = 1.0f;   //扫描效果的强度
+        public float noiseSize = 1.0f;//这个是用来调整采样边缘noise扰动的尺寸
+
+        [Header("六、遮罩与渐变")]
+        [Range(0f, 1f)] public float blackBandIntensity = 0.5f; //黑色过渡带浓度
+        [Range(0.001f, 0.1f)] public float depthMaskDecay = 0.01f; //深度遮罩衰减速率
+        [Range(1f, 30f)] public float outlineTransitionWidth = 10f; //描边出现的过渡宽度
+        [Range(0f, 20f)] public float centerFadeoutStart = 3f; //中心渐变起始距离
+        [Range(0f, 30f)] public float centerFadeoutEnd = 6f; //中心渐变结束距离
+
+        [Header("七、扫描中心")]
         public Vector3 scanCenterWS = new Vector3(123.05f, 36.3f, 147.86f);
 
-
+        [Header("八、地形标记")]
         //下面是四个标志
         public Material markMaterial;
         public GameObject markParticle1;
         public GameObject markParticle2;
         public GameObject markParticle3;
-
+       
+       
 
     }
 
@@ -65,7 +83,8 @@ public class ScanFeature : ScriptableRendererFeature
     static Queue<GameObject> _pool2 = new Queue<GameObject>();
     static Queue<GameObject> _pool3 = new Queue<GameObject>();
     const int POOL_SIZE = 100;//池子的粒子总数
-
+    static Dictionary< GameObject, ParticleSystem> _psCache = new Dictionary<GameObject, ParticleSystem>();
+       // _psCache 用来缓存 对象池的子物体引用 存完了直接取就可以了 输入GameObject 直接引出对应的 ParticleSystem 
 
 
 
@@ -91,11 +110,17 @@ public class ScanFeature : ScriptableRendererFeature
 
     readonly static int HeadScanLineWidth = Shader.PropertyToID("headScanLineWidth");
     readonly static int HeadScanLineDistance = Shader.PropertyToID("headScanLineDistance");
+    readonly static int runRate = Shader.PropertyToID("runRate");
     readonly static int HeadScanLineBrightness = Shader.PropertyToID("headScanLineBrightness");
     readonly static int ScanCenterWS = Shader.PropertyToID("scanCenterWS");
-
-
-
+    readonly static int _NoiseEdge = Shader.PropertyToID("_NoiseEdge");
+    readonly static int noiseSize = Shader.PropertyToID("noiseSize");//这个是用来调整noise贴图的采样尺寸的
+    readonly static int  noiseStrength = Shader.PropertyToID( "noiseStrength");
+    readonly static int BlackBandIntensity = Shader.PropertyToID("blackBandIntensity");
+    readonly static int DepthMaskDecay = Shader.PropertyToID("depthMaskDecay");
+    readonly static int OutlineTransitionWidth = Shader.PropertyToID("outlineTransitionWidth");
+    readonly static int CenterFadeoutStart = Shader.PropertyToID("centerFadeoutStart");
+    readonly static int CenterFadeoutEnd = Shader.PropertyToID("centerFadeoutEnd");
     readonly static int ColorAlpha = Shader.PropertyToID("colorAlpha");//这个是用于调节地形标记的参数
 
     static bool canScan = true;
@@ -131,7 +156,7 @@ public class ScanFeature : ScriptableRendererFeature
 
         // 控制扫描线前进
         material.SetFloat(HeadScanLineDistance, 4);
-        material.DOFloat(250, HeadScanLineDistance, 3.5f).SetEase(Ease.InSine).onComplete += () => {
+        material.DOFloat(250, HeadScanLineDistance, _instance.settings.runRate).SetEase(Ease.InSine).onComplete += () => {
             canScan = true;
         };
 
@@ -201,7 +226,7 @@ public class ScanFeature : ScriptableRendererFeature
         if (pool.Count == 0) return;
         GameObject instance = pool.Dequeue();
         instance.SetActive(true);
-        var ps = instance.GetComponentInChildren<ParticleSystem>(true);
+        var ps = _psCache[instance];   
         ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         ps.Play(true);
 
@@ -217,7 +242,7 @@ public class ScanFeature : ScriptableRendererFeature
     static async UniTaskVoid ReturnPool(GameObject go, Queue<GameObject> pool)
     {
         await UniTask.Delay(3000);
-        var ps = go.GetComponentInChildren<ParticleSystem>(true);
+        var ps = _psCache[go];
         if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         go.SetActive(false);
         pool.Enqueue(go);
@@ -419,11 +444,20 @@ public class ScanFeature : ScriptableRendererFeature
             scanMaterial.SetFloat(ScanLineInterval, settings.scanLineInterval);
             scanMaterial.SetFloat(ScanLineBrightness, settings.scanLineBrightness);
             scanMaterial.SetFloat(ScanRange, settings.scanRange);
-
+            scanMaterial.SetFloat(runRate,settings.runRate);
             scanMaterial.SetFloat(HeadScanLineDistance, settings.headScanLineDistance);
             scanMaterial.SetFloat(HeadScanLineWidth, settings.headScanLineWidth);
 
             scanMaterial.SetVector(ScanCenterWS, settings.scanCenterWS);
+            scanMaterial.SetTexture(_NoiseEdge   , settings._NoiseEdge );//传入noise纹理 用来扰动扫描中线段的边缘纹理
+            scanMaterial.SetFloat(noiseStrength,settings.noiseStrength );// //传入线段边缘noise效果的强度
+            scanMaterial.SetFloat(noiseSize,settings.noiseSize );
+            scanMaterial.SetFloat(BlackBandIntensity, settings.blackBandIntensity);
+            scanMaterial.SetFloat(DepthMaskDecay, settings.depthMaskDecay);
+            scanMaterial.SetFloat(OutlineTransitionWidth, settings.outlineTransitionWidth);
+            scanMaterial.SetFloat(CenterFadeoutStart, settings.centerFadeoutStart);
+            scanMaterial.SetFloat(CenterFadeoutEnd, settings.centerFadeoutEnd);
+
             _passName = "ScanEffect";
             this.settings = settings;
         }
@@ -547,6 +581,7 @@ public class ScanFeature : ScriptableRendererFeature
 
             var go = Instantiate(prefab);   //Instantiate 是unity内置 复制方法  将prefab 的数据完全塞入go里面  这样prefab的数据就直接给到go了
             go.SetActive(false);//默认设置不可见  
+            _psCache.Add( go , go.GetComponentInChildren<ParticleSystem>(true));
             pool.Enqueue(go);   //将go粒子存储进对象池内
         }
 
