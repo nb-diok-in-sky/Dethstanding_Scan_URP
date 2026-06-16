@@ -147,7 +147,7 @@ MonoBehaviour:
       type: 3}
     markParticle3: {fileID: 3646952062329493262, guid: 6f8863ce9e412ed4a8aaf348d9c19a9c,
       type: 3}
-    rushTargetDistance: 16.7
-    rushDuration: 0.681
+    rushTargetDistance: 10
+    rushDuration: 0.6
     stallDuration: 0.168
     advanceDuration: 4.12
