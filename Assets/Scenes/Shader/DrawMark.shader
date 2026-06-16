@@ -84,7 +84,16 @@
                 Varyings output;
                 float2 uv = input.uv;
 
-                uint instanceID = input.instanceID;     
+                int instanceID = input.instanceID;   
+                if(markBuffer[instanceID].type == -1){
+                output.positionCS =float4 (0,0,0,1); //此时直接将裁剪空间坐标归零 然后在光栅化之前自动剔除,不使用世界坐标是因为世界坐标
+                
+                output.positionWS = 0 ;    
+                output.instanceID =0;   //哪种图标
+                output.dirToCam = 0;  //dir数值传入本地进行复用
+                output.uv = 0;
+                return output;
+                } 
 
                 float3 posCenterWS = markBuffer[instanceID].position;   
                     
@@ -110,25 +119,21 @@
                 }
 
           half4 DrawPattern(int type,float2 uv){//这个方法用来调整不同的图标来绘制不同的标志颜色
-            
                   half center = length(uv-0.5);
                   half2 centered = uv - 0.5;
-
-                    switch(type){
+               switch(type){
                         case 0 : {
                         half circle1 = step(0.2,center);
                         half circle2 = step(center,0.3);
                         return circle1 * circle2 * _SafeColor;  //这个画了个圈圈
                 }
                 case 1:{
-                
                 return step(center,0.1) *_SafeColor;
                 }
                 case 2:{
                    //这个12 都是画了一个形状的圆
                 return step(center,0.1) *_WarningColor;
                 }
-
                 case 3:{
                 half strip1 = step(abs(centered.x - centered.y), 0.1);
                 half strip2 = step(abs(centered.x + centered.y), 0.1);
@@ -136,7 +141,6 @@
                 half squad = step(max(abs(centered.x), abs(centered.y)), 0.4);//这个会绘制方形
                 //然后画圆环
                 half glow = saturate((center - 0.25) * (center - 0.25) * 50 + 0.2); //这个圆环是颜色稍微暗盖在叉叉上面的
-            
                 return cross * squad * glow *_DangerColor;
                 }
                 default:

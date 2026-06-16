@@ -2,9 +2,6 @@ Shader "Unlit/Scan"
 {
     Properties
     {
-        _MainTex ("Texture", 2D) = "white" {}
-
-
     }
     SubShader
     {
@@ -13,7 +10,7 @@ Shader "Unlit/Scan"
 
         Pass
         {
-            Name "SeparableGlassBlur"
+            Name "ScanEffect"
              ZTest Always   //深度测试永远通过，不需要进行遮挡判断 ，不需要进行遮挡判断，摄像机帮忙做好了
              Cull Off  //剔除关闭  不需要进行剔除 因为只是描绘一张图 没有正背面区分
              ZWrite Off  //深度写入关闭   只是描绘一张图 不需要深度判断，已经帮忙弄好了
@@ -25,9 +22,7 @@ Shader "Unlit/Scan"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             // Blit.hlsl 提供 vertex shader (Vert), input structure (Attributes) and output strucutre (Varyings)
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
 
 
@@ -59,7 +54,6 @@ Shader "Unlit/Scan"
            float depthMaskDecay; //深度遮罩衰减速率，控制描边在多远处消失
            float outlineTransitionWidth; //描边出现的过渡宽度
 
-           sampler2D _Pic; //普通的一个texture2D的纹理
            sampler2D _NoiseEdge;//声明noise纹理 用来扰动扫描中线段的边缘纹理
            float noiseSize;//扫描效果的采样尺寸
            float noiseStrength; //扫描效果的强度
@@ -185,8 +179,8 @@ Shader "Unlit/Scan"
                  half outLineDistanceMask = smoothstep(outlineStarDistance - outlineTransitionWidth,outlineStarDistance,distanceToCenter);//控制描边从哪里开始出现  控制描边的范围及给予一个比较平滑的过渡 等到通过了outlineStarDistance就会展现出完整的姿态
           
                 depthMask  *=  depthMask;
-               outline *= 1000000*depthMask *depthMask;  //使用depthMask进一步缩减范围 让小的更小 做一个power 由线性减淡变成快速淡出 近处强描边
-               outline = step(1,outline)*outlineBrightness *scanHeadLine1 *outLineDistanceMask;//硬描边， 直接把描边强硬的描绘出来 不符合就不做打算，直接不要
+               outline *= depthMask *depthMask;  //使用depthMask进一步缩减范围 让小的更小 做一个power 由线性减淡变成快速淡出 近处强描边
+               outline = step(0.0001,outline)*outlineBrightness *scanHeadLine1 *outLineDistanceMask;//硬描边， 直接把描边强硬的描绘出来 不符合就不做打算，直接不要
                float4 outlineColor = float4(scanColor *outline,outline);//这个是正常给颜色
 
               float4 color = scanHeadLineColor + scanHeadLineColorBlack +scanLineColor +outlineColor;

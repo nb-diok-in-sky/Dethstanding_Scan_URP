@@ -120,22 +120,22 @@ MonoBehaviour:
     renderEvent: 450
     scanMaterial: {fileID: 2100000, guid: fdde30810c6f8fe40b42aa082ab60c6e, type: 2}
     scanColorHead: {r: 0.066666685, g: 0.36234674, b: 0.9137255, a: 1}
-    scanColor: {r: 0.2391716, g: 0.4751434, b: 0.8742138, a: 1}
+    scanColor: {r: 0.3082748, g: 0.58337617, b: 0.899371, a: 1}
     headScanLineDistance: 3.7
     headScanLineWidth: 1.98
-    runRate: 2.63
+    runRate: 1.37
     scanLineInterval: 2.24
-    scanLineWidth: 1.61
+    scanLineWidth: 1.21
     scanLineBrightness: 2.85
-    scanRange: 35.6
-    outlineWidth: 1.66
+    scanRange: 42.3
+    outlineWidth: 1.439
     outlineBrightness: 1.32
     outlineStarDistance: 40
     _NoiseEdge: {fileID: 2800000, guid: f2d99fbcdf489454fb79719630ee9dab, type: 3}
     noiseStrength: 17.3
     noiseSize: 0.5
-    blackBandIntensity: 0.713
-    depthMaskDecay: 0.0244
+    blackBandIntensity: 0.456
+    depthMaskDecay: 0.0044
     outlineTransitionWidth: 25.1
     centerFadeoutStart: 3
     centerFadeoutEnd: 6
@@ -147,3 +147,7 @@ MonoBehaviour:
       type: 3}
     markParticle3: {fileID: 3646952062329493262, guid: 6f8863ce9e412ed4a8aaf348d9c19a9c,
       type: 3}
+    rushTargetDistance: 16.7
+    rushDuration: 0.681
+    stallDuration: 0.168
+    advanceDuration: 4.12
