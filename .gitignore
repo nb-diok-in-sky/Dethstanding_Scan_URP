@@ -14,6 +14,10 @@
 # Asset Store 下载缓存
 /[Aa]ssets/AssetStoreTools*
 
+# NatureManufacture 森林资源包（体积巨大，不上传仓库）
+/[Aa]ssets/NatureManufacture Assets/
+/[Aa]ssets/NatureManufacture Assets.meta
+
 # ===== IDE / 编辑器 =====
 
 # Visual Studio / Rider 自动生成的解决方案和项目文件
