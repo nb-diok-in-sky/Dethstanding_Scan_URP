@@ -18,6 +18,27 @@
 /[Aa]ssets/NatureManufacture Assets/
 /[Aa]ssets/NatureManufacture Assets.meta
 
+# 第三方场景资产（ManufacturaK4 针叶林、SalkuraRabbit）
+/[Aa]ssets/Coniferous forest/
+/[Aa]ssets/Coniferous forest.meta
+/[Aa]ssets/Scenes/SalkuraRabbit/
+/[Aa]ssets/Scenes/SalkuraRabbit.meta
+/[Aa]ssets/Scenes/Forest Demo Scene.unity
+/[Aa]ssets/Scenes/Forest Demo Scene.unity.meta
+
+# 学习笔记
+/Acknowledge
+
+# Unity URP 模板文件（新建项目自带，与本项目无关）
+/[Aa]ssets/TutorialInfo/
+/[Aa]ssets/TutorialInfo.meta
+/[Aa]ssets/Readme.asset
+/[Aa]ssets/Readme.asset.meta
+
+# 旧 shader 压缩包
+/[Aa]ssets/Scenes/OLD_SHDADER.rar
+/[Aa]ssets/Scenes/OLD_SHDADER.rar.meta
+
 # ===== IDE / 编辑器 =====
 
 # Visual Studio / Rider 自动生成的解决方案和项目文件

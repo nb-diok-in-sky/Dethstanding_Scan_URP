@@ -492,7 +492,7 @@ public class ScanFeature : ScriptableRendererFeature
                 //实际上啥也没干 只是给GPU的待做清单写上了这样一条指令
                 if (showMark)
                 {
-                    cmd.SetRenderTarget(_cameraColor, _cameraDepth);//给cmd写入一个这样的指令：
+                    cmd.SetRenderTarget(_cameraColor, _cameraDepth);
                     //给cmd添加指令： 颜色数据就传入_cameraColor,深度数据就传入_CameraDepth
                     
                     _matProp.Clear();
